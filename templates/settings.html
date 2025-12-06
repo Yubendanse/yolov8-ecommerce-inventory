@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电商商品检测与库存盘点系统 - 设置</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #333;
+        }
+        
+        .navbar {
+            background: rgba(0, 0, 0, 0.8) !important;
+            backdrop-filter: blur(10px);
+            border-bottom: 2px solid #667eea;
+        }
+        
+        .navbar-brand {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff !important;
+        }
+        
+        .main-container {
+            padding: 30px 20px;
+            min-height: 100vh;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            background: white;
+            overflow: hidden;
+            transition: transform 0.3s, box-shadow 0.3s;
+            margin-bottom: 20px;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.3);
+        }
+        
+        .card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 20px;
+        }
+        
+        .card-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin: 0;
+        }
+        
+        .card-body {
+            padding: 25px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 8px;
+            padding: 10px 25px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-success {
+            background: #28a745;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 25px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        .btn-success:hover {
+            background: #218838;
+            transform: translateY(-2px);
+        }
+        
+        .form-label {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        
+        .form-control, .form-select {
+            border-radius: 8px;
+            border: 2px solid #e0e0e0;
+            padding: 10px 15px;
+            transition: all 0.3s;
+        }
+        
+        .form-control:focus, .form-select:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+        
+        .alert {
+            border-radius: 8px;
+            border: none;
+        }
+        
+        .model-info-item {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .model-info-item strong {
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-gear"></i> 电商商品检测系统 - 设置
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">实时推理</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/dashboard">仪表盘</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/settings">
+                            <i class="bi bi-gear"></i> 设置
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主容器 -->
+    <div class="main-container">
+        <div class="container">
+            <!-- 提示消息 -->
+            <div id="alertContainer"></div>
+
+            <!-- 推理模型设置 -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">
+                        <i class="bi bi-cpu"></i> 推理模型设置
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="model-info-item">
+                        <strong>当前模型:</strong> <span id="currentModel">加载中...</span><br>
+                        <strong>模型路径:</strong> <span id="currentModelPath">-</span><br>
+                        <strong>模型状态:</strong> <span id="modelStatus">-</span>
+                    </div>
+
+                    <form id="modelForm">
+                        <div class="mb-3">
+                            <label class="form-label">模型类型</label>
+                            <select class="form-select" id="modelType" name="model_type">
+                                <option value="pytorch">PyTorch (.pt)</option>
+                                <option value="onnx">ONNX (.onnx)</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">模型路径</label>
+                            <input type="text" class="form-control" id="modelPath" name="model_path" 
+                                   placeholder="例如: model/best.pt 或 model/best.onnx">
+                            <small class="form-text text-muted">相对路径或绝对路径</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">置信度阈值</label>
+                            <input type="number" class="form-control" id="confidenceThreshold" 
+                                   name="confidence_threshold" min="0" max="1" step="0.1" value="0.25">
+                            <small class="form-text text-muted">检测置信度阈值 (0-1)</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">IOU阈值</label>
+                            <input type="number" class="form-control" id="iouThreshold" 
+                                   name="iou_threshold" min="0" max="1" step="0.1" value="0.45">
+                            <small class="form-text text-muted">非极大值抑制IOU阈值 (0-1)</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> 保存模型设置
+                        </button>
+                        <button type="button" class="btn btn-success ms-2" id="reloadModelBtn">
+                            <i class="bi bi-arrow-clockwise"></i> 重新加载模型
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 摄像头设置 -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">
+                        <i class="bi bi-camera-video"></i> 摄像头设置
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form id="cameraForm">
+                        <div class="mb-3">
+                            <label class="form-label">默认摄像头索引</label>
+                            <input type="number" class="form-control" id="defaultCameraIndex" 
+                                   name="default_camera_index" min="0" max="10" value="0">
+                            <small class="form-text text-muted">通常0为默认摄像头，1为外接摄像头</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">摄像头分辨率宽度</label>
+                            <input type="number" class="form-control" id="cameraWidth" 
+                                   name="camera_width" min="320" max="1920" value="640">
+                            <small class="form-text text-muted">建议值: 640, 1280, 1920</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">摄像头分辨率高度</label>
+                            <input type="number" class="form-control" id="cameraHeight" 
+                                   name="camera_height" min="240" max="1080" value="480">
+                            <small class="form-text text-muted">建议值: 480, 720, 1080</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">FPS (帧率)</label>
+                            <input type="number" class="form-control" id="cameraFPS" 
+                                   name="camera_fps" min="1" max="60" value="60">
+                            <small class="form-text text-muted">每秒帧数，建议值: 15, 30, 60</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">处理间隔帧数</label>
+                            <input type="number" class="form-control" id="processFrameInterval" 
+                                   name="process_frame_interval" min="1" max="30" value="1">
+                            <small class="form-text text-muted">每隔N帧处理一次。值越小延迟越低，但CPU占用更高。建议：1（低延迟）或 2-3（平衡）</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> 保存摄像头设置
+                        </button>
+                        <button type="button" class="btn btn-success ms-2" id="testCameraBtn">
+                            <i class="bi bi-camera"></i> 测试摄像头
+                        </button>
+                    </form>
+
+                    <div class="mt-4" id="cameraTestResult"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 页面加载时初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCurrentSettings();
+            
+            // 模型表单提交
+            document.getElementById('modelForm').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                await saveModelSettings();
+            });
+            
+            // 摄像头表单提交
+            document.getElementById('cameraForm').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                await saveCameraSettings();
+            });
+            
+            // 重新加载模型
+            document.getElementById('reloadModelBtn').addEventListener('click', async function() {
+                await reloadModel();
+            });
+            
+            // 测试摄像头
+            document.getElementById('testCameraBtn').addEventListener('click', async function() {
+                await testCamera();
+            });
+        });
+
+        async function loadCurrentSettings() {
+            try {
+                const response = await fetch('/api/settings');
+                const data = await response.json();
+                
+                // 更新模型信息
+                document.getElementById('currentModel').textContent = data.model_type || '未知';
+                document.getElementById('currentModelPath').textContent = data.model_path || '-';
+                document.getElementById('modelStatus').textContent = data.model_status || '-';
+                
+                // 填充表单
+                if (data.model_type) {
+                    document.getElementById('modelType').value = data.model_type;
+                }
+                if (data.model_path) {
+                    document.getElementById('modelPath').value = data.model_path;
+                }
+                if (data.confidence_threshold !== undefined) {
+                    document.getElementById('confidenceThreshold').value = data.confidence_threshold;
+                }
+                if (data.iou_threshold !== undefined) {
+                    document.getElementById('iouThreshold').value = data.iou_threshold;
+                }
+                
+                // 填充摄像头设置
+                if (data.default_camera_index !== undefined) {
+                    document.getElementById('defaultCameraIndex').value = data.default_camera_index;
+                }
+                if (data.camera_width !== undefined) {
+                    document.getElementById('cameraWidth').value = data.camera_width;
+                }
+                if (data.camera_height !== undefined) {
+                    document.getElementById('cameraHeight').value = data.camera_height;
+                }
+                if (data.camera_fps !== undefined) {
+                    document.getElementById('cameraFPS').value = data.camera_fps;
+                }
+                if (data.process_frame_interval !== undefined) {
+                    document.getElementById('processFrameInterval').value = data.process_frame_interval;
+                }
+            } catch (error) {
+                console.error('加载设置失败:', error);
+                showAlert('加载设置失败: ' + error.message, 'danger');
+            }
+        }
+
+        async function saveModelSettings() {
+            const form = document.getElementById('modelForm');
+            const formData = new FormData(form);
+            const data = Object.fromEntries(formData);
+            
+            try {
+                const response = await fetch('/api/settings/model', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showAlert('模型设置保存成功！', 'success');
+                    loadCurrentSettings();
+                } else {
+                    showAlert('保存失败: ' + (result.error || '未知错误'), 'danger');
+                }
+            } catch (error) {
+                console.error('保存模型设置失败:', error);
+                showAlert('保存失败: ' + error.message, 'danger');
+            }
+        }
+
+        async function saveCameraSettings() {
+            const form = document.getElementById('cameraForm');
+            const formData = new FormData(form);
+            const data = Object.fromEntries(formData);
+            
+            // 转换数字字段
+            data.default_camera_index = parseInt(data.default_camera_index);
+            data.camera_width = parseInt(data.camera_width);
+            data.camera_height = parseInt(data.camera_height);
+            data.camera_fps = parseInt(data.camera_fps);
+            data.process_frame_interval = parseInt(data.process_frame_interval);
+            
+            try {
+                const response = await fetch('/api/settings/camera', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showAlert('摄像头设置保存成功！', 'success');
+                } else {
+                    showAlert('保存失败: ' + (result.error || '未知错误'), 'danger');
+                }
+            } catch (error) {
+                console.error('保存摄像头设置失败:', error);
+                showAlert('保存失败: ' + error.message, 'danger');
+            }
+        }
+
+        async function reloadModel() {
+            try {
+                const btn = document.getElementById('reloadModelBtn');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="bi bi-hourglass-split"></i> 重新加载中...';
+                
+                const response = await fetch('/api/settings/reload-model', {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showAlert('模型重新加载成功！', 'success');
+                    loadCurrentSettings();
+                } else {
+                    showAlert('重新加载失败: ' + (result.error || '未知错误'), 'danger');
+                }
+                
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> 重新加载模型';
+            } catch (error) {
+                console.error('重新加载模型失败:', error);
+                showAlert('重新加载失败: ' + error.message, 'danger');
+                document.getElementById('reloadModelBtn').disabled = false;
+                document.getElementById('reloadModelBtn').innerHTML = '<i class="bi bi-arrow-clockwise"></i> 重新加载模型';
+            }
+        }
+
+        async function testCamera() {
+            const cameraIndex = parseInt(document.getElementById('defaultCameraIndex').value);
+            const resultDiv = document.getElementById('cameraTestResult');
+            
+            try {
+                const btn = document.getElementById('testCameraBtn');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="bi bi-hourglass-split"></i> 测试中...';
+                resultDiv.innerHTML = '<div class="alert alert-info">正在测试摄像头...</div>';
+                
+                const response = await fetch('/api/settings/test-camera', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ camera_index: cameraIndex })
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok && result.success) {
+                    resultDiv.innerHTML = `<div class="alert alert-success">
+                        <i class="bi bi-check-circle"></i> 摄像头测试成功！<br>
+                        分辨率: ${result.width}x${result.height}<br>
+                        FPS: ${result.fps || '未知'}
+                    </div>`;
+                } else {
+                    resultDiv.innerHTML = `<div class="alert alert-danger">
+                        <i class="bi bi-x-circle"></i> 摄像头测试失败: ${result.error || '无法打开摄像头'}
+                    </div>`;
+                }
+                
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-camera"></i> 测试摄像头';
+            } catch (error) {
+                console.error('测试摄像头失败:', error);
+                resultDiv.innerHTML = `<div class="alert alert-danger">
+                    <i class="bi bi-x-circle"></i> 测试失败: ${error.message}
+                </div>`;
+                document.getElementById('testCameraBtn').disabled = false;
+                document.getElementById('testCameraBtn').innerHTML = '<i class="bi bi-camera"></i> 测试摄像头';
+            }
+        }
+
+        function showAlert(message, type) {
+            const alertContainer = document.getElementById('alertContainer');
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            alertContainer.innerHTML = '';
+            alertContainer.appendChild(alertDiv);
+            
+            // 3秒后自动关闭
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
+
