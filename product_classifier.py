@@ -109,9 +109,10 @@ OTHER_KEYWORDS = [
 def infer_category_from_name(name: str) -> str:
     """
     根据商品名称推断类别：泡面、饮料、酒、零食、其他
+    支持中文名称和拼音名称
     
     参数:
-        name: 商品名称（中文）
+        name: 商品名称（中文或拼音）
     
     返回:
         类别名称：'泡面'、'饮料'、'酒'、'零食'、'其他'
@@ -119,29 +120,56 @@ def infer_category_from_name(name: str) -> str:
     if not name:
         return "其他"
     
+    # 如果名称是拼音，先转换为中文
+    from pinyin_to_chinese import pinyin_to_chinese, PINYIN_TO_CHINESE
+    
+    # 先尝试直接转换（pinyin_to_chinese函数会处理带后缀的情况）
+    chinese_name = pinyin_to_chinese(name)
+    
+    # 如果转换后还是原名称，说明可能是新名称或已经是中文
+    if chinese_name == name:
+        # 检查是否是完全匹配的拼音（在PINYIN_TO_CHINESE字典中）
+        if name not in PINYIN_TO_CHINESE:
+            # 尝试提取基础拼音名称处理带后缀的情况
+            base_pinyin = name.split('-')[0].split('_')[0]
+            if base_pinyin in PINYIN_TO_CHINESE:
+                base_chinese = PINYIN_TO_CHINESE[base_pinyin]
+                # 处理后缀
+                if '-' in name:
+                    suffix = name.split('-', 1)[1]
+                    chinese_name = f"{base_chinese}-{suffix}"
+                elif '_' in name:
+                    suffix = name.split('_', 1)[1]
+                    chinese_name = f"{base_chinese}-{suffix}"
+                else:
+                    chinese_name = base_chinese
+    
+    # 使用中文名称进行分类
+    name_to_use = chinese_name
+    
     # 首先检查精确映射（从注释中解析的）
-    if name in _CATEGORY_MAPPING:
-        return _CATEGORY_MAPPING[name]
+    if name_to_use in _CATEGORY_MAPPING:
+        return _CATEGORY_MAPPING[name_to_use]
     
     # 检查部分匹配（处理带数字后缀的情况）
     for mapped_name, category in _CATEGORY_MAPPING.items():
-        if mapped_name in name or name in mapped_name:
+        if mapped_name in name_to_use or name_to_use in mapped_name:
             return category
     
     # 泡面类
-    if any(keyword in name for keyword in INSTANT_NOODLES_KEYWORDS):
+    if any(keyword in name_to_use for keyword in INSTANT_NOODLES_KEYWORDS):
         return "泡面"
     
     # 酒类
-    if any(keyword in name for keyword in ALCOHOL_KEYWORDS):
+    if any(keyword in name_to_use for keyword in ALCOHOL_KEYWORDS):
         return "酒"
     
     # 零食类
-    if any(keyword in name for keyword in SNACK_KEYWORDS):
+    if any(keyword in name_to_use for keyword in SNACK_KEYWORDS):
         return "零食"
     
     # 饮料类（默认）
-    if any(keyword in name for keyword in BEVERAGE_KEYWORDS):
+    if any(keyword in name_to_use for keyword in BEVERAGE_KEYWORDS):
         return "饮料"
     
     # 其他（默认）

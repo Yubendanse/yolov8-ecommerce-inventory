@@ -48,24 +48,8 @@ class InventoryManager:
             self._create_default_sku_config()
     
     def _create_default_sku_config(self):
-        """创建默认的 SKU 配置"""
-        self.sku_config = {
-            "SKU001": {
-                "name": "智能手机",
-                "category": "电子产品",
-                "min_threshold": 5
-            },
-            "SKU002": {
-                "name": "洗发水",
-                "category": "日用品",
-                "min_threshold": 10
-            },
-            "SKU003": {
-                "name": "T恤",
-                "category": "服装",
-                "min_threshold": 8
-            }
-        }
+        """创建默认的 SKU 配置（空配置，由系统自动生成）"""
+        self.sku_config = {}
         self.save_sku_config()
     
     def save_sku_config(self):

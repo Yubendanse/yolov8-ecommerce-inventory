@@ -166,11 +166,15 @@ def pinyin_to_chinese(pinyin_name: str) -> str:
     将拼音名称转换为中文名称
     
     参数:
-        pinyin_name: 拼音名称（如 "kele", "baishikele"）
+        pinyin_name: 拼音名称（如 "kele", "baishikele", "qingdaowangzi-1", "kaomo_xiangcon"）
     
     返回:
-        中文名称（如 "可乐", "百事可乐"），如果找不到则返回原拼音
+        中文名称（如 "可乐", "百事可乐", "青岛王子-1", "烤馍-香葱"），如果找不到则返回原拼音
     """
+    # 首先检查完整名称是否在字典中（处理 "qingdaowangzi-1" 这样的完整键）
+    if pinyin_name in PINYIN_TO_CHINESE:
+        return PINYIN_TO_CHINESE[pinyin_name]
+    
     # 处理带后缀的情况（如 "baishikele-2", "dongpeng-b"）
     base_name = pinyin_name.split('-')[0].split('_')[0]
     
