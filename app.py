@@ -797,7 +797,7 @@ def export_report():
 # ==================== 摄像头相关API ====================
 
 def run_camera_inference():
-    """摄像头推理线程"""
+    """摄像头推理线程 - 优化启动速度和实时库存同步"""
     global inference_results, is_camera_running, camera_cap
     
     try:
@@ -807,41 +807,64 @@ def run_camera_inference():
         fps = camera_settings['camera_fps']
         interval = camera_settings['process_frame_interval']
         
-        camera_cap = cv2.VideoCapture(camera_index)
+        # 快速打开摄像头（简化初始化，加快启动速度）
+        camera_cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)  # Windows使用DirectShow，启动更快
         if not camera_cap.isOpened():
-            logger.error(f"无法打开摄像头 {camera_index}")
-            with inference_lock:
-                inference_results['status'] = '错误: 无法打开摄像头'
-            is_camera_running = False
-            return
+            # 如果DirectShow失败，尝试默认方式
+            camera_cap = cv2.VideoCapture(camera_index)
+            if not camera_cap.isOpened():
+                logger.error(f"无法打开摄像头 {camera_index}")
+                with inference_lock:
+                    inference_results['status'] = '错误: 无法打开摄像头'
+                is_camera_running = False
+                return
         
-        # 设置摄像头参数
-        camera_cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-        camera_cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        camera_cap.set(cv2.CAP_PROP_FPS, fps)
+        # 快速读取第一帧，立即显示画面
+        ret, first_frame = camera_cap.read()
+        if ret:
+            # 立即编码并显示第一帧，不等待任何检测
+            encode_params = [cv2.IMWRITE_JPEG_QUALITY, 75]
+            _, img_encoded = cv2.imencode('.jpg', first_frame, encode_params)
+            first_frame_b64 = base64.b64encode(img_encoded).decode('utf-8')
+            
+            with inference_lock:
+                inference_results.update({
+                    'status': 'running',
+                    'message': '摄像头已启动，正在初始化...',
+                    'current_frame_b64': first_frame_b64  # 立即显示第一帧
+                })
+            logger.info("摄像头画面已立即显示")
+        
+        # 设置摄像头参数（异步，不阻塞显示）
+        try:
+            camera_cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+            camera_cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+            camera_cap.set(cv2.CAP_PROP_FPS, fps)
+        except:
+            pass  # 如果设置失败，继续使用默认值
         
         frame_count = 0
         total_detected = 0
-        class_count = {}
+        import time
+        last_process_time = time.time()
+        last_detected_counts = {}  # 记录上次检测到的数量，用于判断变化
         
+        # 初始化状态
         with inference_lock:
-            inference_results = {
+            inference_results.update({
                 'status': 'running',
                 'message': '摄像头检测中...',
                 'frame_count': 0,
                 'total_detected': 0,
                 'alerts': [],
-                'current_frame_b64': None,
                 'detections': {}
-            }
+            })
         
         logger.info(f"摄像头推理启动: 索引={camera_index}, 分辨率={width}x{height}, FPS={fps}")
         
         # 优化：使用双缓冲，降低延迟
         last_detections = {}
-        last_frame_b64 = None
-        import time
-        last_process_time = time.time()
+        last_frame_b64 = first_frame_b64 if ret else None
         
         while is_camera_running:
             ret, frame = camera_cap.read()
@@ -853,17 +876,33 @@ def run_camera_inference():
             current_time = time.time()
             time_since_last_process = current_time - last_process_time
             
-            # 优化：根据FPS动态调整处理间隔，确保流畅度
-            # 如果FPS很高（>30），可以适当跳帧处理，但每帧都显示
-            should_process = (frame_count % interval == 0) or (time_since_last_process >= 1.0 / min(fps, 30))
-            
-            # 每次循环都更新画面（降低延迟）
+            # 优化：立即显示摄像头画面，不等待检测
+            # 即使是第一帧也要立即显示
             display_frame = frame
             current_detections = last_detections
             current_b64 = last_frame_b64
             
-            # 按间隔或时间阈值处理帧
+            # 快速编码当前帧用于显示（低质量，快速）
+            encode_params = [cv2.IMWRITE_JPEG_QUALITY, 75]  # 降低质量以加快编码速度
+            _, img_encoded = cv2.imencode('.jpg', display_frame, encode_params)
+            current_b64 = base64.b64encode(img_encoded).decode('utf-8')
+            
+            # 更新画面（每帧都更新，降低延迟）
+            with inference_lock:
+                inference_results.update({
+                    'status': 'running',
+                    'message': f'检测中... 已处理 {frame_count} 帧',
+                    'frame_count': frame_count,
+                    'total_detected': total_detected,
+                    'current_frame_b64': current_b64,  # 立即更新画面
+                    'detections': current_detections
+                })
+            
+            # 按间隔或时间阈值处理帧（在后台进行，不阻塞画面显示）
+            should_process = (frame_count % interval == 0) or (time_since_last_process >= 1.0 / min(fps, 30))
+            
             if should_process and model:
+                # 执行检测
                 detections = model.detect(frame)
                 frame_detections = len(detections.get('boxes', []))
                 total_detected += frame_detections
@@ -882,13 +921,73 @@ def run_camera_inference():
                         class_count[sku_key] = 0
                     class_count[sku_key] += 1
                 
-                # 获取库存信息
+                # 实时库存同步：检测到物品数量变化时立即更新数据库
+                current_detected_counts = class_count.copy()
+                
+                # 检查是否有物品数量变化（物品被拿走或添加）
+                has_changes = False
+                sku_detection = {}
+                
+                # 实时库存同步逻辑：
+                # 1. 处理本次检测到的物品（可能新增或数量变化）
+                for sku_key, detected_count in current_detected_counts.items():
+                    current_stock = inventory_manager.inventory.get(sku_key, 0)
+                    
+                    # 如果SKU配置中不存在，动态创建
+                    if sku_key not in inventory_manager.sku_config:
+                        # 从class_names中查找对应的名称
+                        sku_id = int(sku_key.replace('SKU', ''))
+                        chinese_name = None
+                        for i, cid in enumerate(class_ids):
+                            if int(cid) == sku_id and i < len(class_names):
+                                chinese_name = class_names[i]
+                                break
+                        
+                        if not chinese_name:
+                            chinese_name = f'物品_{sku_key}'
+                        
+                        category = infer_category_from_name(chinese_name)
+                        inventory_manager.sku_config[sku_key] = {
+                            "name": chinese_name,
+                            "category": category,
+                            "min_threshold": 5
+                        }
+                        inventory_manager.save_sku_config()
+                    
+                    # 如果检测数量与数据库库存不同，立即更新
+                    if detected_count != current_stock:
+                        has_changes = True
+                        sku_detection[sku_key] = detected_count
+                        logger.info(f"实时库存同步: SKU={sku_key}, 数据库={current_stock} → 检测={detected_count}")
+                
+                # 2. 处理物品被完全拿走的情况（数据库中有的但本次未检测到）
+                # 只检查上次检测到的物品，避免误判其他SKU
+                for sku_key in last_detected_counts.keys():
+                    if sku_key not in current_detected_counts:
+                        # 之前检测到了，现在检测不到，说明物品被拿走
+                        detected_count = 0
+                        current_stock = inventory_manager.inventory.get(sku_key, 0)
+                        
+                        # 如果数据库中有库存，但检测不到了，更新为0
+                        if current_stock > 0:
+                            has_changes = True
+                            sku_detection[sku_key] = 0
+                            logger.info(f"物品被拿走，实时同步: SKU={sku_key}, 数据库={current_stock} → 0")
+                
+                # 实时更新库存数据库（如果有变化）
+                if has_changes and sku_detection:
+                    inventory_manager.update_inventory(sku_detection)
+                
+                # 更新记录，用于下次比较
+                last_detected_counts = current_detected_counts.copy()
+                
+                # 获取库存信息用于显示
                 detections_with_stock = {}
                 for sku_key, count in class_count.items():
                     sku_info = inventory_manager.sku_config.get(sku_key, {})
                     category = infer_category_from_name(sku_info.get('name', ''))
                     
-                    # inventory 存储格式: {SKU: quantity (int)}
+                    # 使用实时更新的库存数据
                     stock = inventory_manager.inventory.get(sku_key, 0)
                     threshold = sku_info.get('threshold', 5)
                     
@@ -905,39 +1004,31 @@ def run_camera_inference():
                 
                 # 更新缓存
                 last_detections = detections_with_stock
-                current_detections = detections_with_stock
                 last_process_time = current_time
                 
-                # 编码为Base64（降低质量以加快编码速度）
-                encode_params = [cv2.IMWRITE_JPEG_QUALITY, 85]  # 降低质量以加快速度
+                # 编码带检测框的图像（高质量）
+                encode_params = [cv2.IMWRITE_JPEG_QUALITY, 85]
                 _, img_encoded = cv2.imencode('.jpg', display_frame, encode_params)
                 current_b64 = base64.b64encode(img_encoded).decode('utf-8')
                 last_frame_b64 = current_b64
-            else:
-                # 即使不处理，也显示最新帧（使用上次的检测结果）
-                if last_frame_b64:
-                    display_frame = frame
-                    # 快速编码当前帧（不绘制检测框）用于显示
-                    encode_params = [cv2.IMWRITE_JPEG_QUALITY, 85]
-                    _, img_encoded = cv2.imencode('.jpg', display_frame, encode_params)
-                    current_b64 = base64.b64encode(img_encoded).decode('utf-8')
+                
+                # 获取警告
+                alerts = inventory_manager.get_stock_alerts()
+                
+                # 更新状态（包含检测结果）
+                with inference_lock:
+                    inference_results.update({
+                        'status': 'running',
+                        'message': f'检测中... 已处理 {frame_count} 帧',
+                        'frame_count': frame_count,
+                        'total_detected': total_detected,
+                        'alerts': alerts,
+                        'current_frame_b64': current_b64,
+                        'detections': detections_with_stock
+                    })
             
-            # 更新状态（每帧都更新，降低延迟）
-            alerts = inventory_manager.get_stock_alerts()
-            with inference_lock:
-                inference_results.update({
-                    'status': 'running',
-                    'message': f'检测中... 已处理 {frame_count} 帧',
-                    'frame_count': frame_count,
-                    'total_detected': total_detected,
-                    'alerts': alerts,
-                    'current_frame_b64': current_b64,
-                    'detections': current_detections
-                })
-            
-            # 控制帧率（减少sleep时间以提高响应速度）
-            # 不sleep，让循环尽可能快
-            # time.sleep(1.0 / fps / 2)  # 减少sleep以提高响应
+            # 控制循环速度，避免CPU占用过高
+            time.sleep(1.0 / fps / 2)  # 适度控制帧率
         
         if camera_cap:
             camera_cap.release()

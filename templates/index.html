@@ -925,61 +925,64 @@
             function startCameraStatusCheck() {
                 if (cameraStatusCheckInterval) clearInterval(cameraStatusCheckInterval);
                 
-                cameraStatusCheckInterval = setInterval(async function() {
-                    try {
-                        const response = await fetch('/api/inference/camera-status');
-                        const data = await response.json();
+                // 优化：立即检查一次，然后开始定期检查
+                checkCameraStatusOnce();
+                
+                cameraStatusCheckInterval = setInterval(checkCameraStatusOnce, 50);  // 每 50ms 检查一次，更快响应
+            }
+            
+            async function checkCameraStatusOnce() {
+                try {
+                    const response = await fetch('/api/inference/camera-status');
+                    const data = await response.json();
+                    
+                    if (data.status === 'running') {
+                        updateStatus('摄像头检测中...', 'processing');
                         
-                        if (data.status === 'running') {
-                            updateStatus('摄像头检测中...', 'processing');
-                            
-                            // 更新统计（降低更新频率）
-                            if (Math.random() < 0.2) {  // 20%概率更新统计，降低开销
-                                document.getElementById('detectionCount').textContent = data.total_detected || 0;
-                                document.getElementById('frameCount').textContent = data.frame_count || 0;
-                            }
-                            
-                            // 显示实时检测框图像（优先更新画面）
-                            if (data.current_frame_b64) {
-                                const previewContainer = document.getElementById('previewContainer');
-                                // 使用更高效的更新方式
-                                let img = previewContainer.querySelector('img');
-                                if (!img) {
-                                    img = document.createElement('img');
-                                    img.alt = '检测结果';
-                                    img.style.maxWidth = '100%';
-                                    img.style.maxHeight = '600px';
-                                    img.style.borderRadius = '8px';
-                                    previewContainer.innerHTML = '';
-                                    previewContainer.appendChild(img);
-                                }
-                                // 直接更新src，浏览器会优化更新
-                                img.src = `data:image/jpeg;base64,${data.current_frame_b64}`;
-                            }
-                            
-                            // 更新检测详情（降低更新频率）
-                            if (data.detections && Object.keys(data.detections).length > 0) {
-                                if (Math.random() < 0.3) {  // 30%概率更新详情
-                                    updateDetectionDetails(data.detections);
-                                }
-                            }
-                            
-                            // 更新警告（降低更新频率）
-                            if (data.alerts && data.alerts.length > 0) {
-                                if (Math.random() < 0.2) {  // 20%概率更新警告
-                                    updateAlerts(data.alerts);
-                                }
-                            }
-                        } else {
-                            stopCameraStatusCheck();
-                            startCameraBtn.style.display = 'block';
-                            stopCameraBtn.style.display = 'none';
-                            updateStatus('摄像头已停止', 'default');
+                        // 更新统计（降低更新频率）
+                        if (Math.random() < 0.1) {  // 10%概率更新统计
+                            document.getElementById('detectionCount').textContent = data.total_detected || 0;
+                            document.getElementById('frameCount').textContent = data.frame_count || 0;
                         }
-                    } catch (error) {
-                        console.error('摄像头状态检查失败:', error);
+                        
+                        // 显示实时检测框图像（优先更新画面，每次都更新）
+                        if (data.current_frame_b64) {
+                            const previewContainer = document.getElementById('previewContainer');
+                            let img = previewContainer.querySelector('img');
+                            if (!img) {
+                                img = document.createElement('img');
+                                img.alt = '检测结果';
+                                img.style.maxWidth = '100%';
+                                img.style.maxHeight = '600px';
+                                img.style.borderRadius = '8px';
+                                img.style.boxShadow = '0 5px 15px rgba(0, 0, 0, 0.1)';
+                                previewContainer.innerHTML = '';
+                                previewContainer.appendChild(img);
+                            }
+                            // 直接更新src，浏览器会优化更新（使用时间戳避免缓存）
+                            img.src = `data:image/jpeg;base64,${data.current_frame_b64}`;
+                        }
+                        
+                        // 更新检测详情（降低更新频率，但更频繁）
+                        if (data.detections && Object.keys(data.detections).length > 0) {
+                            if (Math.random() < 0.2) {  // 20%概率更新详情
+                                updateDetectionDetails(data.detections);
+                            }
+                        }
+                        
+                        // 更新警告（每次都更新，因为库存变化需要及时显示）
+                        if (data.alerts) {
+                            updateAlerts(data.alerts);
+                        }
+                    } else {
+                        stopCameraStatusCheck();
+                        startCameraBtn.style.display = 'block';
+                        stopCameraBtn.style.display = 'none';
+                        updateStatus('摄像头已停止', 'default');
                     }
-                }, 100);  // 每 100ms 检查一次，降低延迟
+                } catch (error) {
+                    console.error('摄像头状态检查失败:', error);
+                }
             }
             
             function stopCameraStatusCheck() {
