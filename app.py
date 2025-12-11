@@ -62,7 +62,7 @@ camera_settings = {
     'camera_width': 640,
     'camera_height': 480,
     'camera_fps': 60,
-    'process_frame_interval': 1  # 降低延迟：每帧都处理
+    'process_frame_interval': 2  # 平衡性能：每隔2帧处理一次，画面仍实时刷新
 }
 inference_results = {
     'status': '未开始',
@@ -327,16 +327,18 @@ def start_image_inference():
                 # 在图像上绘制检测框
                 detected_image = draw_detections(image, detections)
                 
-                # 将检测框图像编码为 Base64，用于网页显示
-                _, img_encoded = cv2.imencode('.jpg', detected_image)
+                # 将检测框图像编码为 Base64，用于网页显示（降低质量以加速）
+                encode_params = [cv2.IMWRITE_JPEG_QUALITY, 75] if getattr(config, "FAST_MODE", False) else []
+                _, img_encoded = cv2.imencode('.jpg', detected_image, encode_params)
                 img_b64 = base64.b64encode(img_encoded).decode('utf-8')
                 
-                # 保存检测框图像
-                output_dir = Path(config.DETECTED_IMAGES_DIR)
-                output_dir.mkdir(parents=True, exist_ok=True)
-                output_path = output_dir / f"detected_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
-                cv2.imwrite(str(output_path), detected_image)
-                logger.info(f"检测框图像已保存: {output_path}")
+                # 保存检测框图像（快速模式下跳过落盘以加速）
+                if not getattr(config, "FAST_MODE", False):
+                    output_dir = Path(config.DETECTED_IMAGES_DIR)
+                    output_dir.mkdir(parents=True, exist_ok=True)
+                    output_path = output_dir / f"detected_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+                    cv2.imwrite(str(output_path), detected_image)
+                    logger.info(f"检测框图像已保存: {output_path}")
                 
                 logger.info(f"检测结果: boxes={len(detections.get('boxes', []))}, class_ids={len(detections.get('class_ids', []))}, class_names={len(detections.get('class_names', []))}")
                 
@@ -495,7 +497,7 @@ def start_video_inference():
             
             frame_count = 0
             total_detected = 0
-            skip_frames = 3  # 每3帧处理一次
+            skip_frames = 5  # 每5帧处理一次以提升整体速度
             
             # 统计每个类别的检测数量
             class_count = {}
@@ -550,8 +552,9 @@ def start_video_inference():
                 
                 # 每10帧更新一次状态和显示
                 if frame_count % (skip_frames * 10) == 0:
-                    # 将检测框图像编码为 Base64
-                    _, img_encoded = cv2.imencode('.jpg', detected_frame)
+                    # 将检测框图像编码为 Base64（降低质量以提升速度）
+                    encode_params = [cv2.IMWRITE_JPEG_QUALITY, 70] if getattr(config, "FAST_MODE", False) else []
+                    _, img_encoded = cv2.imencode('.jpg', detected_frame, encode_params)
                     img_b64 = base64.b64encode(img_encoded).decode('utf-8')
                     
                     alerts = inventory_manager.get_stock_alerts()
@@ -833,7 +836,7 @@ def run_camera_inference():
                     'message': '摄像头已启动，正在初始化...',
                     'current_frame_b64': first_frame_b64  # 立即显示第一帧
                 })
-            logger.info("摄像头画面已立即显示")
+            logger.info("摄像头画面已立即显示")                                         
         
         # 设置摄像头参数（异步，不阻塞显示）
         try:
